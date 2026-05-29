@@ -2,14 +2,17 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import AppLayout from './components/layout/AppLayout';
 import Login from './pages/Login';
 import Dashboard from './pages/Dashboard';
-import ShotTracker from './pages/ShotTracker';
-import AddShot from './pages/AddShot';
-import ShotDetails from './pages/ShotDetails';
-import CalendarPage from './pages/CalendarPage';
-import Artists from './pages/Artists';
+import Inventory from './pages/Inventory';
+import AddMedicine from './pages/AddMedicine';
+import MedicineDetails from './pages/MedicineDetails';
+import ExpiryAlerts from './pages/ExpiryAlerts';
+import LowStockAlerts from './pages/LowStockAlerts';
+import DamagedStock from './pages/DamagedStock';
+import Analytics from './pages/Analytics';
+import Settings from './pages/Settings';
 
 function Protected({ children }) {
-  return localStorage.getItem('cinetrack_token') ? children : <Navigate to="/" replace />;
+  return localStorage.getItem('pharmaflow_token') ? children : <Navigate to="/" replace />;
 }
 
 export default function App() {
@@ -19,11 +22,14 @@ export default function App() {
         <Route path="/" element={<Login />} />
         <Route element={<Protected><AppLayout /></Protected>}>
           <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/shots" element={<ShotTracker />} />
-          <Route path="/shots/new" element={<AddShot />} />
-          <Route path="/shots/:id" element={<ShotDetails />} />
-          <Route path="/calendar" element={<CalendarPage />} />
-          <Route path="/artists" element={<Artists />} />
+          <Route path="/inventory" element={<Inventory />} />
+          <Route path="/inventory/new" element={<AddMedicine />} />
+          <Route path="/inventory/:id" element={<MedicineDetails />} />
+          <Route path="/expiry-alerts" element={<ExpiryAlerts />} />
+          <Route path="/low-stock" element={<LowStockAlerts />} />
+          <Route path="/damaged-stock" element={<DamagedStock />} />
+          <Route path="/analytics" element={<Analytics />} />
+          <Route path="/settings" element={<Settings />} />
         </Route>
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>

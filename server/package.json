@@ -1,7 +1,7 @@
 {
-  "name": "cinetrack-pro-server",
+  "name": "pharmaflow-ai-server",
   "version": "1.0.0",
-  "description": "Express + SQLite API for CineTrack Pro",
+  "description": "Express + SQLite API for PharmaFlow AI",
   "main": "index.js",
   "type": "module",
   "scripts": {

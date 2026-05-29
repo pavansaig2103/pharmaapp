@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 server/cinetrack.sqlite
+server/pharmaflow.sqlite
 client/dist
 
 # Editor directories and files

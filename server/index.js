@@ -3,29 +3,19 @@ import cors from 'cors';
 import dotenv from 'dotenv';
 import bcrypt from 'bcrypt';
 import jwt from 'jsonwebtoken';
-import { initDb, getDb } from './config/db.js';
+import { enrichMedicine, getDb, initDb } from './config/db.js';
 
 dotenv.config();
 
 const app = express();
 const PORT = process.env.PORT || 5000;
-const JWT_SECRET = process.env.JWT_SECRET || 'cinetrack-dev-secret';
-const ARTISTS = ['Rohan', 'Meera', 'Arjun', 'Sana', 'Vikram'];
-const FINAL_STATUSES = ['Approved', 'Final Delivered'];
+const JWT_SECRET = process.env.JWT_SECRET || 'pharmaflow-dev-secret';
 
 app.use(cors());
 app.use(express.json());
 
-app.use((req, _res, next) => {
-  if (process.env.VERCEL && req.url.startsWith('/auth')) req.url = `/api${req.url}`;
-  if (process.env.VERCEL && req.url.startsWith('/shots')) req.url = `/api${req.url}`;
-  if (process.env.VERCEL && req.url.startsWith('/stats')) req.url = `/api${req.url}`;
-  next();
-});
-
 let dbReady;
-
-function ensureDb(req, res, next) {
+function ensureDb(_req, res, next) {
   dbReady ??= initDb();
   dbReady.then(() => next()).catch(error => {
     console.error(error);
@@ -48,46 +38,12 @@ function auth(req, res, next) {
   }
 }
 
-const shotSelect = `
-  SELECT s.*,
-    COUNT(f.id) AS feedbackCount,
-    MAX(f.createdAt) AS lastFeedbackAt
-  FROM shots s
-  LEFT JOIN feedback f ON f.shotId = s.id
-`;
-
-function dashboardStats(shots, feedback) {
-  const today = new Date().toISOString().slice(0, 10);
-  const counts = Object.fromEntries(['Not Started', 'In Progress', 'Review', 'Changes Required', 'Approved', 'Final Delivered'].map(s => [s, 0]));
-  shots.forEach(s => { counts[s.status] = (counts[s.status] || 0) + 1; });
-  const openShots = shots.filter(s => !FINAL_STATUSES.includes(s.status));
-  return {
-    summary: {
-      totalShots: shots.length,
-      pendingShots: counts['Not Started'] || 0,
-      inProgressShots: counts['In Progress'] || 0,
-      reviewShots: counts.Review || 0,
-      approvedShots: counts.Approved || 0,
-      finalDeliveredShots: counts['Final Delivered'] || 0,
-      overdueShots: openShots.filter(s => s.deadline < today).length,
-    },
-    todayDeadlines: openShots.filter(s => s.deadline === today).slice(0, 6),
-    highPriorityShots: openShots.filter(s => ['High', 'Critical'].includes(s.priority)).slice(0, 6),
-    statusPipeline: Object.entries(counts).map(([status, count]) => ({ status, count })),
-    recentFeedback: feedback.slice(0, 6),
-  };
-}
-
-app.get('/', (_req, res) => res.json({ name: 'CineTrack Pro API', status: 'online' }));
-
+app.get('/', (_req, res) => res.json({ name: 'PharmaFlow AI API', status: 'online' }));
 app.use('/api', ensureDb);
 
 app.post('/api/auth/login', async (req, res) => {
-  const { email, password } = req.body;
-  const user = await getDb().get('SELECT * FROM users WHERE email = ?', email);
-  if (!user || !(await bcrypt.compare(password || '', user.passwordHash))) {
-    return res.status(401).json({ message: 'Invalid email or password' });
-  }
+  const user = await getDb().get('SELECT * FROM users WHERE email = ?', req.body.email);
+  if (!user || !(await bcrypt.compare(req.body.password || '', user.passwordHash))) return res.status(401).json({ message: 'Invalid email or password' });
   const safeUser = { id: user.id, name: user.name, email: user.email, role: user.role };
   res.json({ token: signUser(user), user: safeUser });
 });
@@ -97,125 +53,134 @@ app.get('/api/auth/me', auth, async (req, res) => {
   res.json({ user });
 });
 
-app.get('/api/shots', auth, async (req, res) => {
-  const { search = '', status, artist, priority, sort = 'deadline' } = req.query;
-  const where = [];
-  const params = [];
-  if (search) {
-    where.push('(shotCode LIKE ? OR projectName LIKE ? OR assignedArtist LIKE ?)');
-    params.push(`%${search}%`, `%${search}%`, `%${search}%`);
-  }
-  if (status && status !== 'All') { where.push('status = ?'); params.push(status); }
-  if (artist && artist !== 'All') { where.push('assignedArtist = ?'); params.push(artist); }
-  if (priority && priority !== 'All') { where.push('priority = ?'); params.push(priority); }
-  const order = sort === 'deadline_desc' ? 'deadline DESC' : 'deadline ASC';
-  const rows = await getDb().all(`${shotSelect} ${where.length ? `WHERE ${where.join(' AND ')}` : ''} GROUP BY s.id ORDER BY ${order}`, params);
-  res.json({ shots: rows });
-});
+async function medicines(query = {}) {
+  const rows = await getDb().all('SELECT * FROM medicines ORDER BY expiryDate ASC, quantity ASC');
+  const search = (query.search || '').toLowerCase();
+  return rows
+    .map(enrichMedicine)
+    .filter(m => !search || `${m.medicineName} ${m.batchNumber} ${m.supplier} ${m.manufacturer}`.toLowerCase().includes(search))
+    .filter(m => !query.category || query.category === 'All' || m.category === query.category)
+    .filter(m => !query.expiryStatus || query.expiryStatus === 'All' || m.expiryStatus === query.expiryStatus)
+    .filter(m => !query.stockStatus || query.stockStatus === 'All' || m.stockStatus === query.stockStatus);
+}
 
-app.get('/api/shots/:id', auth, async (req, res) => {
-  const shot = await getDb().get(`${shotSelect} WHERE s.id = ? GROUP BY s.id`, req.params.id);
-  if (!shot) return res.status(404).json({ message: 'Shot not found' });
-  const feedback = await getDb().all('SELECT * FROM feedback WHERE shotId = ? ORDER BY createdAt DESC', req.params.id);
-  res.json({ shot, feedback });
+app.get('/api/medicines', auth, async (req, res) => res.json({ medicines: await medicines(req.query) }));
+app.get('/api/medicines/:id', auth, async (req, res) => {
+  const item = await getDb().get('SELECT * FROM medicines WHERE id = ?', req.params.id);
+  if (!item) return res.status(404).json({ message: 'Medicine not found' });
+  res.json({ medicine: enrichMedicine(item) });
 });
-
-app.post('/api/shots', auth, async (req, res) => {
-  const body = req.body;
+app.post('/api/medicines', auth, async (req, res) => {
+  const med = enrichMedicine(req.body);
   const now = new Date().toISOString();
   const result = await getDb().run(
-    `INSERT INTO shots (shotCode, projectName, sceneNumber, description, assignedArtist, deadline, priority, status, currentVersion, clientFeedback, internalNotes, mediaUrl, finalDeliveryLink, createdAt, updatedAt)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    body.shotCode, body.projectName, body.sceneNumber, body.description, body.assignedArtist, body.deadline, body.priority,
-    body.status, body.currentVersion || 'v001', body.clientFeedback || '', body.internalNotes || '', body.mediaUrl || '', body.finalDeliveryLink || '', now, now
+    `INSERT INTO medicines (medicineName, batchNumber, manufacturer, supplier, category, quantity, minimumStockLevel, unitPrice, manufacturingDate, expiryDate, rackLocation, notes, stockStatus, expiryStatus, inventoryValue, createdAt, updatedAt)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    med.medicineName, med.batchNumber, med.manufacturer, med.supplier, med.category, med.quantity, med.minimumStockLevel, med.unitPrice, med.manufacturingDate, med.expiryDate, med.rackLocation, med.notes || '', med.stockStatus, med.expiryStatus, med.inventoryValue, now, now
   );
-  const shot = await getDb().get(`${shotSelect} WHERE s.id = ? GROUP BY s.id`, result.lastID);
-  res.status(201).json({ shot });
+  res.status(201).json({ medicine: { id: result.lastID, ...med, createdAt: now, updatedAt: now } });
 });
-
-app.put('/api/shots/:id', auth, async (req, res) => {
-  const current = await getDb().get('SELECT * FROM shots WHERE id = ?', req.params.id);
-  if (!current) return res.status(404).json({ message: 'Shot not found' });
-  const body = { ...current, ...req.body, updatedAt: new Date().toISOString() };
-  await getDb().run(
-    `UPDATE shots SET shotCode=?, projectName=?, sceneNumber=?, description=?, assignedArtist=?, deadline=?, priority=?, status=?, currentVersion=?, clientFeedback=?, internalNotes=?, mediaUrl=?, finalDeliveryLink=?, updatedAt=? WHERE id=?`,
-    body.shotCode, body.projectName, body.sceneNumber, body.description, body.assignedArtist, body.deadline, body.priority, body.status,
-    body.currentVersion, body.clientFeedback, body.internalNotes, body.mediaUrl, body.finalDeliveryLink, body.updatedAt, req.params.id
-  );
-  const shot = await getDb().get(`${shotSelect} WHERE s.id = ? GROUP BY s.id`, req.params.id);
-  res.json({ shot });
-});
-
-app.delete('/api/shots/:id', auth, async (req, res) => {
-  await getDb().run('DELETE FROM feedback WHERE shotId = ?', req.params.id);
-  await getDb().run('DELETE FROM shots WHERE id = ?', req.params.id);
-  res.json({ message: 'Shot deleted' });
-});
-
-app.get('/api/shots/:id/feedback', auth, async (req, res) => {
-  const feedback = await getDb().all('SELECT * FROM feedback WHERE shotId = ? ORDER BY createdAt DESC', req.params.id);
-  res.json({ feedback });
-});
-
-app.post('/api/shots/:id/feedback', auth, async (req, res) => {
-  const { feedbackText, version, revisionNotes } = req.body;
+app.put('/api/medicines/:id', auth, async (req, res) => {
+  const current = await getDb().get('SELECT * FROM medicines WHERE id = ?', req.params.id);
+  if (!current) return res.status(404).json({ message: 'Medicine not found' });
+  const med = enrichMedicine({ ...current, ...req.body });
   const now = new Date().toISOString();
   await getDb().run(
-    'INSERT INTO feedback (shotId, feedbackText, version, revisionNotes, createdBy, createdAt) VALUES (?, ?, ?, ?, ?, ?)',
-    req.params.id, feedbackText, version, revisionNotes || '', req.user.email, now
+    `UPDATE medicines SET medicineName=?, batchNumber=?, manufacturer=?, supplier=?, category=?, quantity=?, minimumStockLevel=?, unitPrice=?, manufacturingDate=?, expiryDate=?, rackLocation=?, notes=?, stockStatus=?, expiryStatus=?, inventoryValue=?, updatedAt=? WHERE id=?`,
+    med.medicineName, med.batchNumber, med.manufacturer, med.supplier, med.category, med.quantity, med.minimumStockLevel, med.unitPrice, med.manufacturingDate, med.expiryDate, med.rackLocation, med.notes || '', med.stockStatus, med.expiryStatus, med.inventoryValue, now, req.params.id
   );
-  if (version) {
-    await getDb().run('UPDATE shots SET currentVersion = ?, updatedAt = ? WHERE id = ?', version, now, req.params.id);
-  }
-  const feedback = await getDb().all('SELECT * FROM feedback WHERE shotId = ? ORDER BY createdAt DESC', req.params.id);
-  res.status(201).json({ feedback });
+  res.json({ medicine: { ...med, id: Number(req.params.id), updatedAt: now } });
+});
+app.delete('/api/medicines/:id', auth, async (req, res) => {
+  await getDb().run('DELETE FROM damagedStock WHERE medicineId = ?', req.params.id);
+  await getDb().run('DELETE FROM medicines WHERE id = ?', req.params.id);
+  res.json({ message: 'Medicine deleted' });
 });
 
-app.get('/api/stats/dashboard', auth, async (_req, res) => {
-  const shots = await getDb().all(`${shotSelect} GROUP BY s.id ORDER BY deadline ASC`);
-  const feedback = await getDb().all(`
-    SELECT f.*, s.shotCode, s.projectName FROM feedback f
-    JOIN shots s ON s.id = f.shotId
-    ORDER BY f.createdAt DESC
-  `);
-  res.json(dashboardStats(shots, feedback));
+function buckets(items) {
+  return {
+    expired: items.filter(m => m.expiryStatus === 'expired'),
+    in30Days: items.filter(m => m.expiryStatus === 'critical'),
+    in60Days: items.filter(m => m.expiryStatus === 'warning'),
+    in90Days: items.filter(m => m.expiryStatus === 'moderate'),
+  };
+}
+
+app.get('/api/alerts/expiry', auth, async (_req, res) => res.json(buckets(await medicines())));
+app.get('/api/alerts/low-stock', auth, async (_req, res) => {
+  const items = (await medicines()).map(m => ({ ...m, suggestedReorderQuantity: Math.max(m.minimumStockLevel * 2 - m.quantity, 0) }));
+  res.json({ critical: items.filter(m => m.stockStatus === 'critical'), low: items.filter(m => m.stockStatus === 'low') });
+});
+app.get('/api/damaged-stock', auth, async (_req, res) => {
+  const records = await getDb().all('SELECT d.*, m.medicineName, m.batchNumber FROM damagedStock d JOIN medicines m ON m.id = d.medicineId ORDER BY d.createdAt DESC');
+  res.json({ records });
+});
+app.post('/api/damaged-stock', auth, async (req, res) => {
+  const med = await getDb().get('SELECT * FROM medicines WHERE id = ?', req.body.medicineId);
+  if (!med) return res.status(404).json({ message: 'Medicine not found' });
+  const quantity = Number(req.body.quantity || 0);
+  const lossValue = quantity * Number(med.unitPrice);
+  const now = new Date().toISOString();
+  const result = await getDb().run('INSERT INTO damagedStock (medicineId, quantity, reason, lossValue, createdAt) VALUES (?, ?, ?, ?, ?)', med.id, quantity, req.body.reason, lossValue, now);
+  res.status(201).json({ record: { id: result.lastID, medicineId: med.id, medicineName: med.medicineName, batchNumber: med.batchNumber, quantity, reason: req.body.reason, lossValue, createdAt: now } });
 });
 
-app.get('/api/stats/artists', auth, async (_req, res) => {
-  const shots = await getDb().all('SELECT * FROM shots');
-  const today = new Date().toISOString().slice(0, 10);
-  const artists = ARTISTS.map(name => {
-    const assigned = shots.filter(s => s.assignedArtist === name);
-    return {
-      name,
-      totalAssigned: assigned.length,
-      inProgress: assigned.filter(s => s.status === 'In Progress').length,
-      review: assigned.filter(s => s.status === 'Review').length,
-      overdue: assigned.filter(s => s.deadline < today && !FINAL_STATUSES.includes(s.status)).length,
-    };
-  });
-  res.json({ artists });
-});
+function group(items, key, valueKey = 'count') {
+  const map = new Map();
+  items.forEach(item => map.set(item[key], (map.get(item[key]) || 0) + (valueKey === 'value' ? item.inventoryValue : 1)));
+  return [...map.entries()].map(([name, value]) => ({ [key]: name, [valueKey]: value }));
+}
 
-app.get('/api/stats/calendar', auth, async (_req, res) => {
-  const shots = await getDb().all(`${shotSelect} GROUP BY s.id ORDER BY deadline ASC`);
-  const today = new Date();
-  const todayKey = today.toISOString().slice(0, 10);
-  const weekEnd = new Date(today);
-  weekEnd.setDate(today.getDate() + 7);
-  const weekKey = weekEnd.toISOString().slice(0, 10);
-  const open = shots.filter(s => !FINAL_STATUSES.includes(s.status));
+async function dashboardData() {
+  const items = await medicines();
+  const damaged = await getDb().all('SELECT * FROM damagedStock');
+  const low = items.filter(m => m.stockStatus === 'low');
+  const critical = items.filter(m => m.stockStatus === 'critical');
+  const expiringSoon = items.filter(m => ['critical', 'warning', 'moderate'].includes(m.expiryStatus));
+  const expired = items.filter(m => m.expiryStatus === 'expired');
+  const expiryBuckets = buckets(items);
+  return {
+    summary: {
+      totalMedicines: new Set(items.map(m => m.medicineName)).size,
+      totalBatches: items.length,
+      lowStockItems: low.length,
+      criticalLowStock: critical.length,
+      expiringSoon: expiringSoon.length,
+      expiredStock: expired.length,
+      totalInventoryValue: items.reduce((sum, m) => sum + m.inventoryValue, 0),
+      damagedStockValue: damaged.reduce((sum, d) => sum + d.lossValue, 0),
+    },
+    urgentAlerts: [...expired, ...critical, ...items.filter(m => m.expiryStatus === 'critical')].slice(0, 6),
+    expiringThisWeek: items.filter(m => m.expiryStatus !== 'expired' && Math.ceil((new Date(m.expiryDate) - new Date()) / 86400000) <= 7).slice(0, 6),
+    lowStockPriority: [...critical, ...low].slice(0, 6),
+    categoryDistribution: group(items, 'category'),
+    expiryTimeline: [
+      { bucket: 'Expired', count: expiryBuckets.expired.length },
+      { bucket: '30 Days', count: expiryBuckets.in30Days.length },
+      { bucket: '60 Days', count: expiryBuckets.in60Days.length },
+      { bucket: '90 Days', count: expiryBuckets.in90Days.length },
+      { bucket: 'Safe', count: items.filter(m => m.expiryStatus === 'safe').length },
+    ],
+    supplierSnapshot: group(items, 'supplier', 'value').map(s => ({ supplier: s.supplier, value: s.value, batches: items.filter(m => m.supplier === s.supplier).length })).slice(0, 8),
+  };
+}
+
+app.get('/api/stats/dashboard', auth, async (_req, res) => res.json(await dashboardData()));
+app.get('/api/stats/analytics', auth, async (_req, res) => {
+  const data = await dashboardData();
+  const items = await medicines();
   res.json({
-    dueToday: open.filter(s => s.deadline === todayKey),
-    dueThisWeek: open.filter(s => s.deadline >= todayKey && s.deadline <= weekKey),
-    overdue: open.filter(s => s.deadline < todayKey),
-    upcoming: open.filter(s => s.deadline > weekKey).slice(0, 12),
+    categoryDistribution: data.categoryDistribution,
+    valueByCategory: group(items, 'category', 'value'),
+    expiryRiskTimeline: data.expiryTimeline,
+    lowStockTrend: [{ week: 'W1', low: 5, critical: 2 }, { week: 'W2', low: 7, critical: 3 }, { week: 'W3', low: 6, critical: 4 }, { week: 'W4', low: data.summary.lowStockItems, critical: data.summary.criticalLowStock }],
+    supplierValue: data.supplierSnapshot,
   });
 });
 
 if (!process.env.VERCEL) {
   await initDb();
-  app.listen(PORT, () => console.log(`CineTrack Pro API running on http://localhost:${PORT}`));
+  app.listen(PORT, () => console.log(`PharmaFlow AI API running on http://localhost:${PORT}`));
 }
 
 export default app;

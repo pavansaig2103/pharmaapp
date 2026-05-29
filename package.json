@@ -1,8 +1,8 @@
 {
-  "name": "cinetrack-pro-workspace",
+  "name": "pharmaflow-ai-workspace",
   "private": true,
   "version": "1.0.0",
-  "description": "CineTrack Pro full-stack VFX shot tracking prototype",
+  "description": "PharmaFlow AI full-stack pharmaceutical inventory and expiry alert system",
   "scripts": {
     "client": "npm --prefix client run dev",
     "server": "npm --prefix server run dev",

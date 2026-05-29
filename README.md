@@ -1,48 +1,67 @@
-# CineTrack Pro
+# PharmaFlow AI
 
-CineTrack Pro is a full-stack VFX shot tracking dashboard for a film and video production studio. It helps post-production teams manage shots from assignment through review, version updates, approval, and final delivery.
+PharmaFlow AI is a premium full-stack pharmaceutical inventory and expiry alert system for pharmacies and pharmaceutical distribution businesses.
 
 ## Problem Statement
 
-VFX teams often track deadlines, versions, feedback, and artist workload across disconnected spreadsheets and chat threads. This makes it hard to see which shots are overdue, which artists are overloaded, and what action is needed next.
+Pharmacies and distributors lose money when medicine batches expire unnoticed, critical stock runs out, or damaged stock is not tracked properly. Manual spreadsheets make it difficult to identify expiry risk, reorder urgency, supplier exposure, and inventory value in real time.
 
 ## Solution Overview
 
-CineTrack Pro provides a premium studio control-room dashboard with JWT login, SQLite-backed shot records, feedback history, version tracking, deadline scheduling, and artist workload analytics.
+PharmaFlow AI provides a modern medical SaaS dashboard for batch-level stock control. Admins can add medicine batches, monitor expiry windows, detect low stock, record damaged or expired stock loss, and review category, supplier, and expiry analytics.
 
 ## Features
 
-- Secure login with JWT authentication
-- Dashboard KPIs for total, pending, in-progress, review, approved, delivered, and overdue shots
-- Today's deadlines, high-priority shots, artist workload, pipeline chart, and recent feedback
-- Shot management table with search, status/artist/priority filters, deadline sorting, and overdue highlighting
-- Add shot workflow with VFX-specific fields
-- Shot details page with overview, countdown, badges, media preview, notes, feedback history, and recommended next action
-- Version tracking for `v001` through `v004`
-- Calendar/list scheduling view for due today, this week, overdue, and upcoming shots
-- Artist workload page for Rohan, Meera, Arjun, Sana, and Vikram
-- Seeded SQLite database with 25 realistic VFX shots
+- JWT-based admin login
+- Premium pharmaceutical dashboard UI
+- Medicine batch CRUD with SQLite database
+- Expiry status logic: expired, critical, warning, moderate, safe
+- Stock status logic: critical, low, healthy
+- Inventory value calculation
+- Expiry alerts grouped by 30, 60, and 90 day windows
+- Low stock and critical stock alerts with suggested reorder quantity
+- Damaged/expired stock loss tracking
+- Analytics charts for category, supplier, stock value, and expiry risk
+- Responsive React + Tailwind frontend
+- Vercel-ready demo API
 
 ## Tech Stack
 
-Frontend: React, Vite, Tailwind CSS, React Router, Axios, Recharts, Lucide React, Framer Motion
+Frontend:
 
-Backend: Node.js, Express.js, SQLite, JWT, bcrypt, REST APIs
+- React + Vite
+- Tailwind CSS
+- React Router
+- Axios
+- Recharts
+- Lucide React
+- Framer Motion
+
+Backend:
+
+- Node.js
+- Express.js
+- SQLite
+- JWT authentication
+- bcrypt
+- REST APIs
 
 ## Project Structure
 
 ```text
-cinetrack-pro/
+pharmaflow-ai/
+  api/             Vercel serverless demo API
   client/          React + Vite frontend
   server/          Express + SQLite backend
   README.md
-  package.json     Workspace helper scripts
+  package.json
+  vercel.json
 ```
 
-## Demo Credentials
+## Demo Login
 
 ```text
-email: admin@cinetrack.com
+email: admin@pharmaflow.com
 password: admin123
 ```
 
@@ -54,13 +73,13 @@ Install dependencies:
 npm run install:all
 ```
 
-Start the backend:
+Start backend:
 
 ```bash
 npm run server
 ```
 
-Start the frontend in another terminal:
+Start frontend in another terminal:
 
 ```bash
 npm run client
@@ -72,7 +91,7 @@ Open:
 http://localhost:5173
 ```
 
-The API runs on:
+The API runs locally on:
 
 ```text
 http://localhost:5000
@@ -85,61 +104,62 @@ Auth:
 - `POST /api/auth/login`
 - `GET /api/auth/me`
 
-Shots:
+Medicines:
 
-- `GET /api/shots`
-- `GET /api/shots/:id`
-- `POST /api/shots`
-- `PUT /api/shots/:id`
-- `DELETE /api/shots/:id`
+- `GET /api/medicines`
+- `GET /api/medicines/:id`
+- `POST /api/medicines`
+- `PUT /api/medicines/:id`
+- `DELETE /api/medicines/:id`
 
-Feedback:
+Alerts:
 
-- `GET /api/shots/:id/feedback`
-- `POST /api/shots/:id/feedback`
+- `GET /api/alerts/expiry`
+- `GET /api/alerts/low-stock`
+
+Damaged Stock:
+
+- `GET /api/damaged-stock`
+- `POST /api/damaged-stock`
 
 Stats:
 
 - `GET /api/stats/dashboard`
-- `GET /api/stats/artists`
-- `GET /api/stats/calendar`
+- `GET /api/stats/analytics`
 
 ## Screenshots
 
-Add screenshots here after running the app:
+Add screenshots after deployment:
 
 - Login Page
 - Dashboard
-- Shot Management
-- Shot Details
-- Calendar / Scheduling
-- Artist Workload
+- Inventory
+- Expiry Alerts
+- Low Stock Alerts
+- Damaged Stock
+- Analytics
 
 ## Deployment
 
-Frontend:
+This repo includes `vercel.json` and `api/index.js` for Vercel deployment.
 
-```bash
-cd client
-npm run build
-```
+Import the GitHub repository in Vercel and deploy. The frontend build output is `client/dist`, and `/api/*` routes are served by the Vercel serverless API.
 
-Deploy `client/dist` to Netlify, Vercel, or any static host. Set `VITE_API_URL` to the deployed backend URL.
-
-Backend:
-
-Deploy `server/` to Render, Railway, Fly.io, or a VPS. Set these environment variables:
+Optional environment variable:
 
 ```text
-PORT=5000
 JWT_SECRET=replace-with-a-secure-secret
 ```
 
+Note: The Vercel API uses in-memory demo data for reliable prototype deployment. The local backend uses Express + SQLite.
+
 ## Future Improvements
 
-- File uploads for plates, previews, and final delivery packages
-- Role-based permissions for producers, supervisors, artists, and clients
-- Kanban pipeline drag-and-drop
-- Email/slack deadline alerts
-- Shot comments with attachments
-- Production-level audit logs and activity feed
+- Persistent hosted database such as PostgreSQL or Turso
+- Purchase order generation
+- Supplier contact workflow
+- Barcode scanning
+- Role-based permissions
+- Email/SMS expiry reminders
+- CSV import/export
+- Audit logs for disposal and returns
