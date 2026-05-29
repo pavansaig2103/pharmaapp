@@ -1,0 +1,8 @@
+client/node_modules
+client/dist
+server/node_modules
+server/pharmaflow.sqlite
+server/cinetrack.sqlite
+dist
+*.log
+.env*

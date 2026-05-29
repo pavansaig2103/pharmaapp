@@ -141,9 +141,26 @@ Add screenshots after deployment:
 
 ## Deployment
 
-This repo includes `vercel.json` and `api/index.js` for Vercel deployment.
+This repo includes `vercel.json` and `api/index.js` for one-click Vercel deployment.
 
-Import the GitHub repository in Vercel and deploy. The frontend build output is `client/dist`, and `/api/*` routes are served by the Vercel serverless API.
+### Deploy from the Vercel Dashboard
+
+1. Push the latest code to GitHub.
+2. Open Vercel and choose **Add New Project**.
+3. Import `pavansaig2103/pharmaapp`.
+4. Keep the root directory as the repository root.
+5. Use these settings:
+
+```text
+Framework Preset: Vite
+Install Command: npm install --prefix client
+Build Command: npm --prefix client run build
+Output Directory: client/dist
+```
+
+6. Click **Deploy**.
+
+The frontend build output is `client/dist`, and `/api/*` routes are served by the Vercel serverless API.
 
 Optional environment variable:
 
@@ -151,7 +168,19 @@ Optional environment variable:
 JWT_SECRET=replace-with-a-secure-secret
 ```
 
-Note: The Vercel API uses in-memory demo data for reliable prototype deployment. The local backend uses Express + SQLite.
+### Deploy from the CLI
+
+```bash
+npm run vercel:preview
+```
+
+For production:
+
+```bash
+npm run vercel:prod
+```
+
+Note: The Vercel API uses in-memory demo data for reliable prototype deployment. The local backend uses Express + SQLite for development.
 
 ## Future Improvements
 

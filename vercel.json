@@ -1,6 +1,7 @@
 {
   "version": 2,
-  "buildCommand": "npm install --prefix client && npm install --prefix server && npm --prefix client run build",
+  "installCommand": "npm install --prefix client",
+  "buildCommand": "npm --prefix client run build",
   "outputDirectory": "client/dist",
   "routes": [
     {
